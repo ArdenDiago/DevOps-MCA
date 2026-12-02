@@ -1,0 +1,64 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: game-html
+  labels:
+    app: webapp
+data:
+  index.html: |
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <title>CIA 3 – K8s Snake Game</title>
+      <style>
+        html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0f172a; color: #f8fafc; font-family: system-ui, sans-serif; display: flex; flex-direction: column; }
+        #hud { display: flex; gap: 24px; align-items: center; justify-content: center; background: #0f172a; border-bottom: 1px solid #38bdf8; padding: 10px 20px; flex-shrink: 0; }
+        #hud h1 { margin: 0; font-size: 1rem; }
+        #score { font-weight: 700; color: #38bdf8; }
+        canvas { display: block; flex: 1; width: 100%; background: #1e293b; }
+      </style>
+    </head>
+    <body>
+      <div id="hud">
+        <h1>Kubernetes Snake (CIA 3)</h1>
+        <span>Use Arrow Keys</span>
+        <span id="score">Score: 0</span>
+      </div>
+      <canvas id="game"></canvas>
+      <script>
+        const c = document.getElementById('game'), ctx = c.getContext('2d'), s = 20;
+        let cols, rows, snake, dx, dy, food, score;
+        function init() {
+          const hudH = document.getElementById('hud').offsetHeight;
+          c.width = Math.floor(window.innerWidth / s) * s;
+          c.height = Math.floor((window.innerHeight - hudH) / s) * s;
+          cols = c.width / s; rows = c.height / s;
+          snake = [{x: Math.floor(cols / 2) * s, y: Math.floor(rows / 2) * s}];
+          dx = s; dy = 0; score = 0;
+          food = {x: Math.floor(Math.random() * cols) * s, y: Math.floor(Math.random() * rows) * s};
+        }
+        window.addEventListener('resize', init);
+        document.addEventListener('keydown', e => {
+          if (e.key === 'ArrowUp' && dy === 0) { dx = 0; dy = -s; }
+          if (e.key === 'ArrowDown' && dy === 0) { dx = 0; dy = s; }
+          if (e.key === 'ArrowLeft' && dx === 0) { dx = -s; dy = 0; }
+          if (e.key === 'ArrowRight' && dx === 0) { dx = s; dy = 0; }
+        });
+        init();
+        setInterval(() => {
+          const head = {x: (snake[0].x + dx + c.width) % c.width, y: (snake[0].y + dy + c.height) % c.height};
+          if (snake.some(p => p.x === head.x && p.y === head.y)) { init(); }
+          else snake.unshift(head);
+          if (head.x === food.x && head.y === food.y) {
+            score++;
+            food = {x: Math.floor(Math.random() * cols) * s, y: Math.floor(Math.random() * rows) * s};
+          } else if (snake.length > 1) snake.pop();
+          document.getElementById('score').textContent = 'Score: ' + score;
+          ctx.clearRect(0, 0, c.width, c.height);
+          ctx.fillStyle = '#f43f5e'; ctx.fillRect(food.x, food.y, s - 2, s - 2);
+          ctx.fillStyle = '#38bdf8'; snake.forEach(p => ctx.fillRect(p.x, p.y, s - 2, s - 2));
+        }, 100);
+      </script>
+    </body>
+    </html>
