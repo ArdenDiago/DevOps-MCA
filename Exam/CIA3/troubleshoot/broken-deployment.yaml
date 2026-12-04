@@ -1,0 +1,50 @@
+# Task 1: Deployment of a public image. start.sh updates image/port/name with sed for the chosen app.
+# App: VS Code in browser (code-server)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webapp
+  namespace: cia3
+  labels: { app: webapp, app.kubernetes.io/name: app8 }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: webapp }
+  template:
+    metadata:
+      labels: { app: webapp, app.kubernetes.io/name: app8 }
+    spec:
+      containers:
+        - name: webapp
+          image: codercom/code-server:9.9.9-doesnotexist
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef: { name: webapp-configuration }   # Task 3
+            - secretRef:    { name: webapp-secret }       # Task 4 (as env vars)
+          env:
+            - name: KUBERNETES_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+            - name: KUBERNETES_POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: KUBERNETES_NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+          volumeMounts:
+            - name: secret-vol                            # Task 4 (as files)
+              mountPath: /etc/app-secret
+              readOnly: true
+          readinessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits:   { cpu: 500m, memory: 512Mi }
+      volumes:
+        - name: secret-vol
+          secret: { secretName: webapp-secret }

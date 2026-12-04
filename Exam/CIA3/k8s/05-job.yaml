@@ -1,0 +1,29 @@
+# Task 5: one-time task (simulated DB migration) using the ConfigMap + Secret.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-migration-job
+  namespace: cia3
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: busybox:1.36
+          envFrom:
+            - configMapRef: { name: webapp-config }
+          volumeMounts:
+            - { name: secret-vol, mountPath: /etc/app-secret, readOnly: true }
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "[$(date)] Starting migration (APP_ENV=$APP_ENV)"
+              echo "Secret keys available: $(ls /etc/app-secret | tr '\n' ' ')"
+              for i in 1 2 3; do echo "Applying migration step $i ..."; sleep 1; done
+              echo "Migration completed successfully"
+      volumes:
+        - name: secret-vol
+          secret: { secretName: webapp-secret }
