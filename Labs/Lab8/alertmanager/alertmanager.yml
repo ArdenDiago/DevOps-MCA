@@ -1,0 +1,23 @@
+route:
+  receiver: app-webhook
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 1h
+  routes:
+    - matchers: [severity="critical"]
+      receiver: app-webhook
+      group_wait: 0s
+
+receivers:
+  # Webhook posts alerts to the demo app; view them with `docker compose logs -f app`.
+  # Swap for email_configs / slack_configs in a real setup.
+  - name: app-webhook
+    webhook_configs:
+      - url: http://app:8000/alerts
+        send_resolved: true
+
+inhibit_rules:
+  # If the app is down, silence its warning alerts.
+  - source_matchers: [alertname="AppDown"]
+    target_matchers: [severity="warning"]

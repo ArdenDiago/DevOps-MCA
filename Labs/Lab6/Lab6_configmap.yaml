@@ -1,0 +1,17 @@
+apiVersion: v1 
+
+kind: ConfigMap
+
+metadata:
+  name: configmap 
+data:
+  app.json: |
+    {
+      "env": "production"
+      "batchSize": 100 
+    }
+  run-task.sh: |
+    #!/bin/bash
+    echo "Running task with config"
+    cat /etc/config/app.json 
+
