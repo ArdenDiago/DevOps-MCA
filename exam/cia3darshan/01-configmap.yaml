@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: webapp-config
+  labels:
+    app: webapp
+data:
+  APP_ENV: "production"
+  APP_TITLE: "DevOps CIA 3 Web Application"
+  LOG_LEVEL: "info"
