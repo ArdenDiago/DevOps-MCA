@@ -1,0 +1,63 @@
+// CI/CD for Cats vs Dogs: test, build, publish, deploy, verify.
+pipeline {
+  agent any
+  triggers { pollSCM('* * * * *') } // runs when new commits are pushed
+  options { disableConcurrentBuilds() }
+  environment {
+    TAG = "build-${env.BUILD_NUMBER}"
+  }
+  stages {
+    stage('Test') {
+      steps {
+        script { env.APP_DIR = fileExists('Exam/ETE/app') ? 'Exam/ETE/app' : 'app' }
+        dir(env.APP_DIR) { sh 'python3 -B -m unittest -v tests/test_app.py' }
+      }
+    }
+    stage('Build image') {
+      steps {
+        sh 'docker build -t "$IMAGE_REPO:$TAG" --build-arg APP_VERSION="$BUILD_NUMBER.0.0" "$APP_DIR"'
+        // smoke test: the new container must answer its health check
+        sh '''
+          docker rm -f ete-smoke >/dev/null 2>&1 || true
+          docker run -d --name ete-smoke "$IMAGE_REPO:$TAG"
+          for i in $(seq 20); do docker exec ete-smoke wget -qO- http://127.0.0.1:8080/healthz && exit 0; sleep 1; done
+          exit 1
+        '''
+      }
+      post { always { sh 'docker rm -f ete-smoke >/dev/null 2>&1 || true' } }
+    }
+    stage('Publish image') {
+      steps {
+        sh '''
+          if [ -n "$DOCKERHUB_TOKEN" ]; then
+            export DOCKER_CONFIG="$WORKSPACE/.docker"
+            echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USER" --password-stdin
+          fi
+          docker push "$IMAGE_REPO:$TAG"
+          rm -rf "$WORKSPACE/.docker"
+        '''
+      }
+    }
+    stage('Deploy to Kubernetes') {
+      steps {
+        sh '''
+          # The minikube node cannot pull from a registry on this laptop, so copy the image in.
+          [ -n "$DOCKERHUB_TOKEN" ] || docker save "$IMAGE_REPO:$TAG" | docker exec -i minikube docker load
+          kubectl -n ete set image deploy/catsvsdogs app="$IMAGE_REPO:$TAG"
+          kubectl -n ete rollout status deploy/catsvsdogs --timeout=180s
+        '''
+      }
+    }
+    stage('Verify') {
+      steps {
+        sh '''
+          kubectl -n ete get deploy catsvsdogs -o wide
+          kubectl -n ete get pods -l app=catsvsdogs
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 2 http://minikube:30523/api/info | tee info.json
+          echo
+          grep -q "\\"version\\": \\"$BUILD_NUMBER.0.0\\"" info.json
+        '''
+      }
+    }
+  }
+}

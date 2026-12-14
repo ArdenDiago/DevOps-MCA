@@ -1,0 +1,44 @@
+# Central data store for vote history, in its own namespace.
+apiVersion: v1
+kind: Namespace
+metadata: {name: central}
+---
+# SAMPLE credential only. Same sample value as the app's, so one client setting works.
+apiVersion: v1
+kind: Secret
+metadata: {name: central-db, namespace: central}
+stringData:
+  password: sample-password-change-me
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: central-data, namespace: central}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 100Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: redis, namespace: central}
+spec:
+  strategy: {type: Recreate} # one writer on the volume
+  selector: {matchLabels: {app: redis}}
+  template:
+    metadata: {labels: {app: redis}}
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          args: ["--requirepass", "$(REDIS_PASSWORD)", "--appendonly", "yes"]
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom: {secretKeyRef: {name: central-db, key: password}}
+          volumeMounts: [{name: data, mountPath: /data}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: central-data}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: redis, namespace: central}
+spec:
+  selector: {app: redis}
+  ports: [{port: 6379}]

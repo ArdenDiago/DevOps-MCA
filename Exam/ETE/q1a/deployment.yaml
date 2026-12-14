@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catsvsdogs
+  namespace: ete
+  labels: {app: catsvsdogs}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: catsvsdogs}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  template:
+    metadata:
+      labels: {app: catsvsdogs}
+    spec:
+      containers:
+        - name: app
+          image: ardendiago/catsvsdogs:v1
+          ports:
+            - containerPort: 8080
+          # Q1b: non-sensitive settings from the ConfigMap, credential from the Secret.
+          envFrom:
+            - configMapRef: {name: catsvsdogs-config}
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: catsvsdogs-db, key: password}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+          readinessProbe:
+            httpGet: {path: /readyz, port: 8080}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 10
+            timeoutSeconds: 3

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vote analysis</title>
+<style>
+  body { margin: 0; padding: 24px; background: #0b0d12; color: #f2f4f8; font-family: system-ui, sans-serif; }
+  main { max-width: 900px; margin: auto; }
+  a { color: #8b93a7; }
+  .card { background: #151924; border: 1px solid #252b3a; border-radius: 14px; padding: 18px; margin-top: 16px; }
+  .tiles { display: flex; gap: 16px; flex-wrap: wrap; }
+  .tiles .card { flex: 1 1 150px; }
+  .tiles b { display: block; font-size: 32px; }
+  .key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; }
+  .muted, th { color: #8b93a7; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { fill: #8b93a7; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid #252b3a; font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Vote analysis</h1>
+  <p class="muted">Snapshots taken by the <code>collect</code> CronJob. <a href="/">Back to voting</a></p>
+  <p id="status" role="status">Loading…</p>
+  <div class="tiles" id="tiles"></div>
+  <div class="card"><div id="legend"></div><div id="chart"></div></div>
+  <div class="card"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+</main>
+<script>
+const COLORS = ["#3987e5", "#d95926", "#199e70", "#c98500"];
+const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const clock = t => new Date(t * 1000).toLocaleTimeString();
+async function load() {
+  const status = document.getElementById("status");
+  try {
+    const [info, res] = await Promise.all([fetch("/api/info"), fetch("/api/history")]);
+    if (!res.ok) throw new Error((await res.json()).error);
+    draw((await info.json()).options, await res.json());
+  } catch (e) { status.textContent = "History is not available: " + e.message; }
+}
+function draw(options, data) {
+  const status = document.getElementById("status");
+  if (!data.length) { status.textContent = "No snapshots yet. The collector runs every 2 minutes."; return; }
+  const last = data[data.length - 1].votes, total = options.reduce((n, o) => n + (last[o.id] || 0), 0);
+  status.textContent = `${data.length} snapshots, latest at ${clock(data[data.length - 1].time)}`;
+  const tile = (label, value) => `<div class="card">${label}<b>${value}</b></div>`;
+  tiles.innerHTML = options.map(o => tile(`${esc(o.emoji)} ${esc(o.label)} share`,
+    total ? Math.round(100 * (last[o.id] || 0) / total) + "%" : "–")).join("") + tile("Votes now", total);
+  legend.innerHTML = options.map((o, i) => `<span style="margin-right:18px"><span class="key" style="background:${COLORS[i % 4]}"></span>${esc(o.label)}</span>`).join("");
+  const W = 860, H = 300, L = 40, R = 16, T = 16, B = 28;
+  const max = Math.max(1, ...data.flatMap(d => options.map(o => d.votes[o.id] || 0)));
+  const x = i => data.length === 1 ? (L + W - R) / 2 : L + i * (W - L - R) / (data.length - 1);
+  const y = v => T + (H - T - B) * (1 - v / max);
+  let svg = [0, .5, 1].map(f => `<line x1="${L}" x2="${W - R}" y1="${y(max * f)}" y2="${y(max * f)}" stroke="#252b3a"/><text x="${L - 6}" y="${y(max * f) + 4}" text-anchor="end">${Math.round(max * f)}</text>`).join("");
+  options.forEach((o, i) => {
+    svg += `<polyline fill="none" stroke="${COLORS[i % 4]}" stroke-width="2" points="${data.map((d, j) => `${x(j)},${y(d.votes[o.id] || 0)}`).join(" ")}"/>`;
+    data.forEach((d, j) => svg += `<circle cx="${x(j)}" cy="${y(d.votes[o.id] || 0)}" r="4" fill="${COLORS[i % 4]}" stroke="#151924" stroke-width="2"><title>${esc(o.label)}: ${d.votes[o.id] || 0} at ${clock(d.time)}</title></circle>`);
+  });
+  svg += `<text x="${L}" y="${H - 6}">${clock(data[0].time)}</text><text x="${W - R}" y="${H - 6}" text-anchor="end">${clock(data[data.length - 1].time)}</text>`;
+  chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Votes over time, values in the table below">${svg}</svg>`;
+  head.innerHTML = `<tr><th>Time</th>${options.map(o => `<th>${esc(o.label)}</th>`).join("")}</tr>`;
+  rows.innerHTML = data.slice(-15).reverse().map(d => `<tr><td>${clock(d.time)}</td>${options.map(o => `<td>${d.votes[o.id] || 0}</td>`).join("")}</tr>`).join("");
+}
+load();
+setInterval(load, 15000);
+</script>
+</body>
+</html>

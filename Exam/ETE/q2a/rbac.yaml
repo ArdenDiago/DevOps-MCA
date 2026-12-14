@@ -1,0 +1,25 @@
+# Jenkins may only update and watch the app in the "ete" namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: jenkins, namespace: ete}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: jenkins-deployer, namespace: ete}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: jenkins-deployer, namespace: ete}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: jenkins-deployer}
+subjects:
+  - {kind: ServiceAccount, name: jenkins, namespace: ete}

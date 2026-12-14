@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: catsvsdogs-config
+  namespace: ete
+data:
+  TITLE: "Cats vs Dogs"
+  THEME_COLOR: "#ff5a5f"
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  ANALYTICS_HOST: "redis.central.svc.cluster.local"  # q4: central history store

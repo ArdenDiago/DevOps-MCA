@@ -1,0 +1,13 @@
+replicaCount: 2
+image:
+  repository: ardendiago/catsvsdogs
+  tag: v1
+config:
+  title: "Cats vs Dogs"
+  themeColor: "#ff5a5f"
+db:
+  # Sample value. Override at install time: --set db.password=...
+  password: sample-password-change-me
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {cpu: 200m, memory: 128Mi}

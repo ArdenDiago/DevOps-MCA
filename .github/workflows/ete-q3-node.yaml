@@ -1,0 +1,23 @@
+name: ETE Q3 - Node app build
+
+on:
+  push:
+    paths: ["Exam/ETE/q3/**", ".github/workflows/ete-q3-node.yaml"]
+  pull_request:
+    paths: ["Exam/ETE/q3/**"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Exam/ETE/q3
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: docker build -t ete-notes:ci .

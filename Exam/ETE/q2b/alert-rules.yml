@@ -1,0 +1,16 @@
+groups:
+  - name: catsvsdogs
+    rules:
+      - alert: CatsVsDogsDown
+        expr: absent(up{job="catsvsdogs"} == 1)
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "Cats vs Dogs is unavailable: no Pod is answering"
+      - alert: CatsVsDogsHighCPU
+        # CPU limit is 0.2 cores; fire above 80% of it.
+        expr: sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="ete", pod=~"catsvsdogs-.*"}[1m])) > 0.16
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: "Pod {{ $labels.pod }} is above 80% of its CPU limit"

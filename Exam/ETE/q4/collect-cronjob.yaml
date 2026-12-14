@@ -1,0 +1,22 @@
+# Every 2 minutes: copy the vote counts into the central store.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: catsvsdogs-collect, namespace: ete}
+spec:
+  schedule: "*/2 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: collect
+              image: ardendiago/catsvsdogs:v2
+              command: ["python", "-c", "import app; app.collect()"]
+              envFrom:
+                - configMapRef: {name: catsvsdogs-config}
+              env:
+                - name: REDIS_PASSWORD
+                  valueFrom: {secretKeyRef: {name: catsvsdogs-db, key: password}}

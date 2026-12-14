@@ -1,0 +1,32 @@
+# Nightly backup, 5 minutes before the cleanup CronJob resets the votes.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: vote-backups, namespace: ete}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 100Mi}}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: catsvsdogs-backup, namespace: ete}
+spec:
+  schedule: "55 23 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          securityContext: {fsGroup: 10001}
+          containers:
+            - name: backup
+              image: ardendiago/catsvsdogs:v2
+              command: ["python", "-c", "import app; app.backup()"]
+              envFrom:
+                - configMapRef: {name: catsvsdogs-config}
+              env:
+                - name: REDIS_PASSWORD
+                  valueFrom: {secretKeyRef: {name: catsvsdogs-db, key: password}}
+              volumeMounts: [{name: backup, mountPath: /backup}]
+          volumes: [{name: backup, persistentVolumeClaim: {claimName: vote-backups}}]

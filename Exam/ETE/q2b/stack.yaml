@@ -1,0 +1,132 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: prometheus, namespace: monitoring}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: ete-prometheus}
+rules:
+  - apiGroups: [""]
+    resources: [nodes, pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [nodes/proxy, nodes/metrics]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: ete-prometheus}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: ete-prometheus}
+subjects:
+  - {kind: ServiceAccount, name: prometheus, namespace: monitoring}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prometheus, namespace: monitoring}
+spec:
+  selector: {matchLabels: {app: prometheus}}
+  template:
+    metadata: {labels: {app: prometheus}}
+    spec:
+      serviceAccountName: prometheus
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.1.0
+          ports: [{containerPort: 9090}]
+          volumeMounts: [{name: config, mountPath: /etc/prometheus}]
+      volumes: [{name: config, configMap: {name: prometheus-config}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: prometheus, namespace: monitoring}
+spec:
+  type: NodePort
+  selector: {app: prometheus}
+  ports: [{port: 9090, nodePort: 30590}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: alertmanager, namespace: monitoring}
+spec:
+  selector: {matchLabels: {app: alertmanager}}
+  template:
+    metadata: {labels: {app: alertmanager}}
+    spec:
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager:latest
+          ports: [{containerPort: 9093}]
+          volumeMounts: [{name: config, mountPath: /etc/alertmanager}]
+      volumes: [{name: config, configMap: {name: alertmanager-config}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: alertmanager, namespace: monitoring}
+spec:
+  type: NodePort
+  selector: {app: alertmanager}
+  ports: [{port: 9093, nodePort: 30593}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ops-webhook, namespace: monitoring}
+spec:
+  selector: {matchLabels: {app: ops-webhook}}
+  template:
+    metadata: {labels: {app: ops-webhook}}
+    spec:
+      containers:
+        - name: webhook
+          image: ardendiago/catsvsdogs:v2   # reused only for its Python runtime
+          command:
+            - python
+            - -c
+            - |
+              import json
+              from http.server import BaseHTTPRequestHandler, HTTPServer
+              class H(BaseHTTPRequestHandler):
+                  def do_POST(self):
+                      body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                      for a in body["alerts"]:
+                          print("NOTIFY", a["status"].upper(), a["labels"]["alertname"], a["labels"]["severity"], "-", a["annotations"]["summary"], flush=True)
+                      self.send_response(200); self.end_headers()
+              HTTPServer(("", 5001), H).serve_forever()
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ops-webhook, namespace: monitoring}
+spec:
+  selector: {app: ops-webhook}
+  ports: [{port: 5001}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: grafana, namespace: monitoring}
+spec:
+  selector: {matchLabels: {app: grafana}}
+  template:
+    metadata: {labels: {app: grafana}}
+    spec:
+      containers:
+        - name: grafana
+          image: grafana/grafana:latest
+          env:
+            # Read-only anonymous access, for a local demo only.
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "true"}
+          ports: [{containerPort: 3000}]
+          volumeMounts:
+            - {name: datasource, mountPath: /etc/grafana/provisioning/datasources}
+            - {name: provider, mountPath: /etc/grafana/provisioning/dashboards}
+            - {name: dashboard, mountPath: /var/lib/grafana/dashboards}
+      volumes:
+        - {name: datasource, configMap: {name: grafana-datasource}}
+        - {name: provider, configMap: {name: grafana-provider}}
+        - {name: dashboard, configMap: {name: grafana-dashboard}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: grafana, namespace: monitoring}
+spec:
+  type: NodePort
+  selector: {app: grafana}
+  ports: [{port: 3000, nodePort: 30530}]
